@@ -110,10 +110,9 @@ module.exports = class RightClickTaskStatusPlugin extends Plugin {
 			Location: proto.taskLocation?.constructor,
 			File: proto.taskLocation?.tasksFile?.constructor,
 			Status: proto.status?.constructor,
-			Configuration: proto.status?.configuration?.constructor,
 		};
 		const ok = typeof engine.Task?.fromLine === "function" && typeof engine.Location?.fromUnknownPosition === "function"
-			&& typeof proto.handleNewStatusWithRecurrenceInUsersOrder === "function" && engine.File && engine.Status && engine.Configuration;
+			&& typeof proto.handleNewStatusWithRecurrenceInUsersOrder === "function" && engine.File && engine.Status;
 		return ok ? engine : null;
 	}
 
@@ -125,8 +124,11 @@ module.exports = class RightClickTaskStatusPlugin extends Plugin {
 			try {
 				const task = engine.Task.fromLine({ line, taskLocation: engine.Location.fromUnknownPosition(new engine.File(path)), fallbackDate: null });
 				if (task) {
-					const newStatus = new engine.Status(new engine.Configuration(status.symbol, status.name, status.nextStatusSymbol, false, status.type));
-					return task.handleNewStatusWithRecurrenceInUsersOrder(newStatus).map((t) => t.toFileLineString());
+					// Tasks 8.x stores a plain object in status.configuration, not a StatusConfiguration instance.
+					// Build the configuration as a plain object so symbol/name/type are kept.
+					const newStatus = new engine.Status({ symbol: status.symbol, name: status.name, nextStatusSymbol: status.nextStatusSymbol ?? status.symbol, availableAsCommand: false, type: status.type });
+					const lines = task.handleNewStatusWithRecurrenceInUsersOrder(newStatus).map((t) => t.toFileLineString());
+					if (lines.length > 0 && lines.every((l) => TASK_RE.test(l))) return lines;
 				}
 			} catch (e) {
 				console.error("Right-Click Task Status: the Tasks plugin could not change this task", e);
